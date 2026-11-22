@@ -1,4 +1,4 @@
-# filetree
+# <img src="src-tauri/icons/128x128.png" width="40" align="top"> filetree
 
 Total Commander / Double Commander 스타일의 **2패널 파일 탐색기**. Tauri v2 + Rust + TypeScript, Windows·macOS 공용.
 Everything 방식 즉시 파일 검색, TreeSize 방식 병렬 용량 분석, 내장 터미널·vi 편집기, Chrome 북마크 런처까지 한 창에서 씁니다.
