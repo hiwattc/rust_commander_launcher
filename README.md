@@ -6,7 +6,7 @@ Everything 방식 즉시 파일 검색, TreeSize 방식 병렬 용량 분석, �
 [![CI](https://github.com/hiwattc/rust_commander_launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/hiwattc/rust_commander_launcher/actions/workflows/ci.yml)
 [![Release](https://github.com/hiwattc/rust_commander_launcher/actions/workflows/release.yml/badge.svg)](https://github.com/hiwattc/rust_commander_launcher/releases)
 
-- 폐쇄망 고려: CDN·외부 네트워크 리소스 없음 (글꼴·아이콘·에디터·터미널 모두 번들, Windows 설치본에 WebView2 오프라인 설치 포함)
+- 폐쇄망 고려: CDN·외부 네트워크 리소스 없음 (글꼴·아이콘·에디터·터미널 모두 번들)
 - 기획·마일스톤: [`docs/PLAN.md`](docs/PLAN.md)
 
 ## 실행 화면
@@ -172,9 +172,11 @@ src/                               TypeScript 프론트엔드
 
 | 플랫폼 | 파일 |
 |---|---|
-| Windows 10/11 (x64) | `filetree_<버전>_x64-setup.exe` — WebView2 오프라인 설치본 포함(폐쇄망 가능), 사용자 단위 설치라 관리자 권한 불필요 |
+| Windows 10/11 (x64) | `filetree_<버전>_x64-setup.exe` — 사용자 단위 설치라 관리자 권한 불필요 |
 | macOS (Apple Silicon) | `filetree_<버전>_aarch64.dmg` |
 | macOS (Intel) | `filetree_<버전>_x64.dmg` |
+
+Windows는 **WebView2 런타임**이 필요합니다. Windows 11과 업데이트된 Windows 10에는 이미 들어 있어 바로 설치됩니다. 없는 PC에서는 설치 중에 Microsoft에서 내려받으므로(인터넷 필요), 폐쇄망 PC라면 [WebView2 Evergreen Standalone 설치 파일](https://developer.microsoft.com/microsoft-edge/webview2/)을 먼저 설치하세요.
 
 코드 서명이 되어 있지 않습니다.
 - **macOS**: 처음 실행 때 "확인되지 않은 개발자" 경고가 나오면 `xattr -dr com.apple.quarantine /Applications/filetree.app` 후 실행하거나, 시스템 설정 › 개인정보 보호 및 보안에서 "그래도 열기".
