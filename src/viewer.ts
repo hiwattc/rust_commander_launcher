@@ -83,12 +83,35 @@ md.use({
   },
 });
 
-/** Markdown → sanitised HTML (no scripts, event handlers, iframes, forms). */
+const REMOTE = /^\s*(https?:|\/\/|ftp:|wss?:)/i;
+
+/**
+ * No network from a preview: remote image/media addresses are moved to `data-remote` while the
+ * HTML is still inert (DOMPurify's own document), so the webview never starts a request or DNS
+ * lookup for them. Local (relative) images are loaded later through the backend.
+ */
+function stripRemote(node: Element) {
+  for (const attr of ["src", "poster", "data", "background"]) {
+    const v = node.getAttribute(attr);
+    if (v && REMOTE.test(v)) {
+      node.removeAttribute(attr);
+      if (attr === "src") node.setAttribute("data-remote", v.trim());
+    }
+  }
+  node.removeAttribute("srcset");
+}
+
+/** Markdown → sanitised HTML (no scripts, event handlers, iframes, forms, remote loads). */
 export function renderMarkdown(src: string): string {
   const raw = md.parse(src, { async: false }) as string;
-  return DOMPurify.sanitize(raw, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: ["style", "iframe", "form", "input", "button", "object", "embed"],
-    FORBID_ATTR: ["style"],
-  });
+  DOMPurify.addHook("afterSanitizeAttributes", stripRemote);
+  try {
+    return DOMPurify.sanitize(raw, {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ["style", "iframe", "form", "input", "button", "object", "embed", "link", "meta"],
+      FORBID_ATTR: ["style"],
+    });
+  } finally {
+    DOMPurify.removeHook("afterSanitizeAttributes");
+  }
 }

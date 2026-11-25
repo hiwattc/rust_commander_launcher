@@ -157,13 +157,15 @@ export class QuickView {
     // Relative images: read through the backend (the webview can't load local files directly).
     let n = 0;
     for (const img of view.querySelectorAll("img")) {
-      const src = img.getAttribute("src") ?? "";
-      img.removeAttribute("src");
-      if (/^(https?:|data:)/i.test(src)) {
-        if (src.startsWith("data:")) img.src = src;
-        else img.setAttribute("data-remote", src); // no network on the target: don't fetch
+      const remote = img.getAttribute("data-remote");
+      if (remote) {
+        // Never fetched (see renderMarkdown): show what it would have been instead.
+        img.replaceWith(h("span", { class: "md-remote", title: remote }, `외부 이미지 차단됨 · ${img.getAttribute("alt") || remote}`));
         continue;
       }
+      const src = img.getAttribute("src") ?? "";
+      if (!src || src.startsWith("data:")) continue;
+      img.removeAttribute("src");
       if (++n > 30) continue;
       const target = resolveRel(dir, src);
       if (!target) continue;

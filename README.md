@@ -7,6 +7,7 @@ Everything 방식 즉시 파일 검색, TreeSize 방식 병렬 용량 분석, �
 [![Release](https://github.com/hiwattc/rust_commander_launcher/actions/workflows/release.yml/badge.svg)](https://github.com/hiwattc/rust_commander_launcher/releases)
 
 - 폐쇄망 고려: CDN·외부 네트워크 리소스 없음 (글꼴·아이콘·에디터·터미널 모두 번들)
+- 외부 통신 없음: 앱에 HTTP 클라이언트가 없고, 화면은 CSP로 외부 요청을 막고 DNS 미리 조회도 끕니다. 북마크 아이콘은 Chrome이 이미 저장해 둔 것만, 마크다운의 외부 이미지는 받지 않고 "차단됨"으로 표시
 - 기획·마일스톤: [`docs/PLAN.md`](docs/PLAN.md)
 
 ## 실행 화면
