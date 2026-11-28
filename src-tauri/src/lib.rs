@@ -792,6 +792,8 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Native file drag out of the window (into Finder / Explorer / other apps).
+        .plugin(tauri_plugin_drag::init())
         .manage(Arc::new(Jobs::default()))
         .manage(pty::Ptys::default())
         .manage(Scans::default())

@@ -18,6 +18,7 @@ import { finderStatus, openFinder } from "./finder";
 import { baseName, parentOf, setPlatform } from "./paths";
 import { FONT_MAX, FONT_MIN, loadSettings, onBeforeSave, saveNow, saveSoon, settings, type Density } from "./settings";
 import { Sidebar } from "./sidebar";
+import { installDragEmulation } from "./dragemu";
 import { THEMES, applyTheme, themeById } from "./themes";
 
 const MOD = isMac() ? "⌘" : "Ctrl+";
@@ -994,6 +995,7 @@ function splitter(el: HTMLElement, onMove: (x: number) => void) {
 async function start() {
   const plat = await api.platform();
   setPlatform(plat.sep, plat.os === "windows");
+  installDragEmulation();
   platformRoot = plat.os === "windows" ? "C:\\" : "/";
   homeDir = plat.home;
   document.body.dataset.os = plat.os;

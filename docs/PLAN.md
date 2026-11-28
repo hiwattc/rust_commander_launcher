@@ -52,7 +52,7 @@ Total Commander / Double Commander 계열의 2패널 파일 탐색기. termtree(
 | 복사 | F5 (반대 패널로), Ctrl+C/V | 진행률·취소, 충돌 시 덮어쓰기/건너뛰기/새 이름 |
 | 이동 | F6, Ctrl+X/V | 같은 볼륨은 rename, 다른 볼륨은 복사 후 삭제 |
 | 삭제 | Delete/F8 (휴지통), Shift+Delete(영구) | 확인 대화상자 |
-| 드래그 앤 드롭 | 기본 복사, Shift 누르면 이동 | 패널↔패널, 폴더 행, 트리, 즐겨찾기 |
+| 드래그 앤 드롭 | 기본 복사, Shift 누르면 이동 | 패널↔패널, 폴더 행, 트리, 즐겨찾기 · 창 밖으로 나가면 OS 파일 드래그(tauri-plugin-drag)로 다른 앱에 놓기 |
 | 열기 | Enter / 더블클릭 | 파일은 OS 기본 앱, Finder/탐색기에서 보기 |
 | 경로 복사 | Ctrl+Shift+C | |
 
