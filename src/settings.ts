@@ -58,6 +58,21 @@ export interface Settings {
   /** vi editor line numbers (:set nu / :set rnu). Both on = vim's hybrid: current line absolute, others relative. */
   editorNumber: boolean;
   editorRelative: boolean;
+  /** Folder comparison: "content" compares bytes of same-size files, "quick" size + modified time. */
+  cmpMethod: "content" | "quick";
+  /** Names skipped by the folder comparison (comma separated, * ? wildcards). */
+  cmpExclude: string;
+  cmpFilter: "all" | "changes" | "same" | "diff" | "leftOnly" | "rightOnly";
+  cmpIgnoreSpace: boolean;
+  cmpIgnoreCase: boolean;
+  /** Java 17+ for the decompiler: java executable or JDK folder ("" = search automatically). */
+  javaPath: string;
+  /** Decompiler notes ("// $VF: …") in the source. Off: clean source like JD-GUI. */
+  decompComments: boolean;
+  /** Bytecode / exception text in methods that could not be decompiled. */
+  decompErrorDump: boolean;
+  /** Line numbers in front of decompiled source. */
+  decompLineNumbers: boolean;
 }
 
 export const FONT_MIN = 9;
@@ -98,6 +113,15 @@ export function defaults(home: string): Settings {
     editorWrap: false,
     editorNumber: true,
     editorRelative: false,
+    cmpMethod: "content",
+    cmpExclude: ".git, .svn, .DS_Store, Thumbs.db, desktop.ini",
+    cmpFilter: "all",
+    cmpIgnoreSpace: false,
+    cmpIgnoreCase: false,
+    javaPath: "",
+    decompComments: false,
+    decompErrorDump: false,
+    decompLineNumbers: false,
   };
 }
 
@@ -118,6 +142,8 @@ export function merge(base: Settings, raw: unknown): Settings {
   out.fontSize = Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(out.fontSize) || 13));
   out.layout = out.layout === 1 ? 1 : 2;
   out.activePane = out.activePane === 1 ? 1 : 0;
+  if (out.cmpMethod !== "quick") out.cmpMethod = "content";
+  if (!["all", "changes", "same", "diff", "leftOnly", "rightOnly"].includes(out.cmpFilter)) out.cmpFilter = "all";
   out.splitRatio = Math.min(0.8, Math.max(0.2, out.splitRatio));
   const okPane = (p: unknown): p is PaneState =>
     !!p && typeof p === "object" && Array.isArray((p as PaneState).tabs) && (p as PaneState).tabs.length > 0 &&

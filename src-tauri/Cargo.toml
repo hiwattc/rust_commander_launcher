@@ -1,6 +1,6 @@
 [package]
 name = "filetree"
-version = "0.1.4"
+version = "0.1.5"
 description = "Two-pane file manager with tree filter/search"
 edition = "2024"
 
@@ -30,6 +30,7 @@ arboard = { version = "3", default-features = false }
 # Chrome favicon cache (SQLite); bundled so nothing is needed on the target PC.
 rusqlite = { version = "0.42", features = ["bundled"] }
 tauri-plugin-drag = "2.1.1"
+similar = "2.7"
 
 # Real on-disk size of sparse / compressed files (GetCompressedFileSizeW).
 [target.'cfg(windows)'.dependencies]

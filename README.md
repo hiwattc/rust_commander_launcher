@@ -21,6 +21,8 @@ Everything 방식 즉시 파일 검색, TreeSize 방식 병렬 용량 분석, �
 | ![용량 분석](docs/screenshots/sizeview.png) | ![vi 편집기](docs/screenshots/editor.png) |
 | **파일 찾기 (⌘⇧P / Ctrl+Shift+P, Everything 방식)** | **Chrome 북마크 런처 (⌘⇧O / Ctrl+Shift+O)** |
 | ![파일 찾기](docs/screenshots/finder.png) | ![북마크](docs/screenshots/bookmarks.png) |
+| **폴더 비교 (WinMerge 방식) — ① ② 칸에 끌어다 놓기** | **파일 내용 비교 — 바뀐 글자 강조 · 차이 지도** |
+| ![폴더 비교](docs/screenshots/compare.png) | ![파일 비교](docs/screenshots/compare-file.png) |
 | **펼쳐 보기 (Ctrl+B) · 1열 · 라이트 테마** | |
 | ![펼쳐 보기](docs/screenshots/light.png) | |
 
@@ -68,6 +70,8 @@ Everything 방식 즉시 파일 검색, TreeSize 방식 병렬 용량 분석, �
 |---|---|---|
 | 빠른 파일 검색 | 사이드바 · ⌘⇧P | 전체 디스크 이름 색인(병렬 생성, 약 250만 개 15초), 검색 수 ms, 실시간 갱신(FSEvents / ReadDirectoryChangesW), 색인 캐시. 문법: `*.pdf` `ext:docx` `file:` `folder:` `!temp` `size:>10mb` `src/main` `"정확한 구"`. 한글 NFC/NFD 정규화 |
 | 파일 찾기 런처 | ⌘⇧P / Ctrl+Shift+P | Spotlight 방식 팝업, 최근 연 항목, ⏎ 열기 · ⌘⏎ 패널에서 보기 · ⇧⏎ Finder · ⌥⏎ 경로 복사 |
+| 폴더·파일 비교 | 툴바 [비교] · ⌘⇧D / Ctrl+Shift+D | WinMerge 방식. 패널·사이드바에서 폴더나 파일을 ① ② 칸에 **끌어다 놓아** 지정(두 개를 한 번에 놓거나, 두 항목 선택 후 오른쪽 클릭 → '선택한 두 항목 비교'). 하위 폴더까지 병렬 비교해 **트리 한 장**에 같음·다름·왼쪽만·오른쪽만을 색과 점으로 표시하고, 폴더마다 안쪽 차이 개수(≠3 ①2 ②1)를 보여 줌. 필터(변경·다름·왼쪽만·오른쪽만·같음), 내용/크기·날짜 비교, 제외 목록(`.git, *.tmp`), ①→② / ②→① 복사 후 자동 재비교. 파일을 더블클릭하면 줄 단위 나란히 비교 + 바뀐 글자 강조 + 차이 지도, Alt+↓/↑ 다음/이전 차이, 공백·대소문자 무시, 인코딩·줄바꿈 표시, 바이너리는 처음 다른 위치. **jar 두 개(또는 폴더 비교 안의 jar·class 짝)는 자동으로 디컴파일해 소스끼리 비교** — 비교용 설정(주석 없음, MANIFEST·pom.properties·서명 등 빌드 정보 파일 제외)이라 실제 코드 차이만 보임 |
+| Java 디컴파일 | 툴바 [디컴파일] · jar 오른쪽 클릭 | jd-gui 방식. jar · war · ear · class를 끌어다 놓으면 안의 클래스를 **한 번에 모두** 디컴파일(내장 Vineflower, 대형 Spring Boot jar 수 초). 패키지 트리(`com.acme.shop`) + 구문 색 소스, 클래스 찾기, 안에 든 라이브러리 jar도 이어서 디컴파일. 기본값은 깔끔하게: 디컴파일러 주석·오류 덤프·줄 번호 없음(토글로 켬). 결과는 캐시에 남아 다음엔 즉시. **Java 17 이상 필요**(자동 검색, 설정 › Java 경로) |
 | 용량 분석 | 트리 [용량 분석] | TreeSize 방식 rayon 병렬 스캔, 크기순 트리·비율 막대·큰 파일 100. 실제 디스크 사용량 기준(스파스 파일 보정), 하드 링크 중복 제거, macOS firmlink 중복 제외 |
 | Chrome 북마크 | ⌘⇧O / Ctrl+Shift+O | Chrome·Edge·Whale·Brave 프로필 북마크 + 파비콘, 초성 검색(`ㄴㅇㅈㄷ` → 네이버 지도), 자주 쓰는 순 |
 | 시스템 도구 | F9 | 제어판·네트워크·디스크 관리·작업 관리자 등 OS 관리 도구 실행 + OS 단축키 목록 |
@@ -87,7 +91,7 @@ flowchart LR
     pane["pane.ts<br/>패널 · 탭 · 가상 목록 · 선택"]
     side["sidebar.ts<br/>필터 · 즐겨찾기 · 트리 · 즉시 검색"]
     ops["ops.ts · dialogs.ts<br/>파일 작업 흐름 · 모달"]
-    over["오버레이 (반대 패널 자리)<br/>quickview · termpanel · sizeview · editor"]
+    over["오버레이 (반대 패널 자리)<br/>quickview · termpanel · sizeview · compare · editor"]
     launch["런처<br/>finder (⌘⇧P) · bookmarks (⌘⇧O) · systools (F9)"]
     look["themes · fonts · icons · settings"]
     api["api.ts — invoke / listen / Channel"]
@@ -95,7 +99,7 @@ flowchart LR
     pane & side & ops & over & launch --> api
   end
 
-  subgraph CORE["백엔드 — Rust (Tauri v2, 명령 43개)"]
+  subgraph CORE["백엔드 — Rust (Tauri v2, 명령 52개)"]
     direction TB
     lib["lib.rs<br/>명령 등록 · 작업 관리(Jobs) · 상태"]
     fs["fsops · transfer<br/>목록 · 생성 · 이름변경 · 휴지통 · 복사/이동"]
@@ -103,12 +107,14 @@ flowchart LR
     size["sizescan<br/>rayon 병렬 용량 · 하드링크/스파스 보정"]
     view["preview · textfile<br/>인코딩 판별 · 안전 저장"]
     pty["pty · terminal<br/>portable-pty · 외부 터미널"]
+    cmp["compare<br/>폴더 트리 병렬 비교 · 줄/글자 diff(similar)"]
+    dec["decompile<br/>Java 찾기 · Vineflower 실행 · 캐시"]
     misc["bookmarks · systools · places · settings"]
-    lib --> fs & idx & size & view & pty & misc
+    lib --> fs & idx & size & cmp & dec & view & pty & misc
   end
 
   api <-- "invoke (JSON) / 이벤트 / Channel(바이트)" --> lib
-  fs & idx & size & view --> disk[("파일 시스템")]
+  fs & idx & size & cmp & view --> disk[("파일 시스템")]
   pty --> shell[("셸<br/>zsh · bash · pwsh · cmd")]
   misc --> chrome[("Chrome 프로필<br/>Bookmarks · Favicons(SQLite)")]
 ```
@@ -126,19 +132,24 @@ flowchart LR
 | 복사 / 이동 | `ops` → `check_conflicts` → `start_transfer` (스레드) → `transfer-progress` 이벤트 → `transfer-done` |
 | 즉시 검색 | 시작 시 `index_start`: 캐시 로드(약 0.1초) → 감시 시작 → 필요 시 재색인 → `index-status` 이벤트. 입력마다 `index_search` (수 ms) |
 | 용량 분석 | `size_scan_start` → rayon 병렬 스캔(arena 트리) → `sizescan-done` → 펼칠 때 `size_scan_children` |
+| 폴더 비교 | 드롭 → `path_kind` → `dir_compare_start` → 양쪽 트리 rayon 병렬 비교(이름 짝짓기: 정확히 → 대소문자·NFC/NFD 무시) → `compare-done` → 펼칠 때 `dir_compare_children` |
+| 파일 비교 | `file_diff` → 인코딩 판별 → Myers 줄 diff + 바뀐 줄 안 글자 diff(UTF-16 위치) → 화면에 보이는 줄만 그림 |
+| Java 디컴파일 | `decompile_start` → Java 17+ 찾기 → `java -jar vineflower.jar --folder …` (진행: 출력 줄 수) → 앱 캐시(파일 경로·크기·수정 시각·옵션 해시) → `decompile-done` → `decompile_files`로 트리 |
 | 내장 터미널 | `pty_open` (출력은 `Channel<bytes>` 스트림) ↔ `pty_write` / `pty_resize` |
 | vi 저장 | `text_write`: 수정 시각 비교(충돌 감지) → 원래 인코딩·BOM·줄바꿈으로 인코딩 → 임시 파일 → rename |
 
 ### 소스 구성
 ```
 src-tauri/src/                     Rust 백엔드
-  lib.rs        명령 43개 등록, Jobs/Scans/Index/Pty 상태, 앱 수명주기
+  lib.rs        명령 52개 등록, Jobs/Scans/Index/Pty 상태, 앱 수명주기
   error.rs      AppError (한국어 메시지)
   fsops.rs      목록 · 생성 · 이름변경 · 삭제(휴지통) · 경로 해석 · 디스크 사용량
   transfer.rs   복사/이동 (진행·취소·충돌 정책)
   search.rs     재귀 검색 · 매처(NFC 정규화)
   index.rs      Everything 방식 이름 색인 (병렬 생성, notify 감시, 캐시, 검색 문법)
   sizescan.rs   TreeSize 방식 병렬 용량 분석
+  decompile.rs  Java 디컴파일 (Java 17+ 찾기, 내장 Vineflower 실행, 캐시, 비교용 빌드 정보 제거)
+  compare.rs    WinMerge 방식 폴더 비교(하위 포함, 병렬) · 텍스트 줄/글자 diff · 바이너리 비교
   preview.rs    빠른 보기 (텍스트 인코딩 판별 · 이미지 · 16진수)
   textfile.rs   vi 편집기 읽기/저장 (인코딩·BOM·줄바꿈 유지, 충돌 감지, 원자적 저장)
   pty.rs        내장 터미널 (portable-pty, ConPTY)
@@ -156,6 +167,8 @@ src/                               TypeScript 프론트엔드
   editor.ts     vi 편집기          termpanel.ts 내장 터미널(xterm.js)
   sizeview.ts   용량 분석 화면     finder.ts   파일 찾기 런처
   bookmarks.ts  북마크 런처        systools.ts 시스템 도구
+  decompile.ts  Java 디컴파일 화면 (패키지 트리 · 소스) + 디컴파일 작업 API
+  compare.ts    폴더·파일 비교 화면 (드롭 칸, 상태 트리, 나란히 diff)
   themes.ts · fonts.ts · icons.ts · settings.ts · format.ts · paths.ts · dialogs.ts · dnd.ts · api.ts
 ```
 
@@ -182,6 +195,7 @@ Windows는 **WebView2 런타임**이 필요합니다. Windows 11과 업데이트
 코드 서명이 되어 있지 않습니다.
 - **macOS**: 처음 실행 때 "확인되지 않은 개발자" 경고가 나오면 `xattr -dr com.apple.quarantine /Applications/filetree.app` 후 실행하거나, 시스템 설정 › 개인정보 보호 및 보안에서 "그래도 열기".
 - **Windows**: SmartScreen 경고에서 "추가 정보 → 실행".
+- Java 디컴파일은 PC에 설치된 **Java 17 이상**으로 실행합니다(앱에 Java는 들어 있지 않음). JAVA_HOME·PATH·흔한 설치 폴더에서 자동으로 찾고, 없으면 [Eclipse Temurin](https://adoptium.net/) 등을 설치하거나 설정 › Java 경로에 지정하세요. 디컴파일러는 [Vineflower](https://github.com/Vineflower/vineflower) 1.12.0(Apache-2.0, `resources/VINEFLOWER-LICENSE.txt`)을 내장합니다.
 - 전체 디스크 색인·용량 분석을 하려면 macOS에서 **전체 디스크 접근 권한**(시스템 설정 › 개인정보 보호 및 보안 › 전체 디스크 접근 권한)에 filetree를 추가하세요.
 
 ## 개발

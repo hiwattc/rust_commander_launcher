@@ -1,4 +1,6 @@
 mod bookmarks;
+mod compare;
+mod decompile;
 mod error;
 mod fsops;
 mod index;
@@ -401,6 +403,284 @@ fn size_scan_drop(scans: State<'_, Scans>, id: u64) {
     scans.0.lock().unwrap().remove(&id);
 }
 
+// ------------------------------------------------------------------ folder / file comparison (WinMerge-style)
+
+#[derive(Default)]
+struct Compares(Mutex<HashMap<u64, compare::Compare>>);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompareProgress {
+    id: u64,
+    #[serde(flatten)]
+    p: compare::Progress,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompareDone {
+    id: u64,
+    cancelled: bool,
+    root: Option<compare::NodeView>,
+    error: Option<AppError>,
+    files: u64,
+    elapsed_ms: u64,
+}
+
+/// "dir", "file" or "none" (drop targets of the compare view accept either).
+#[tauri::command]
+fn path_kind(path: String) -> &'static str {
+    match std::fs::metadata(&path) {
+        Ok(m) if m.is_dir() => "dir",
+        Ok(_) => "file",
+        Err(_) => "none",
+    }
+}
+
+/// Compare two folders (sub-folders included) in the background. Progress: "compare-progress",
+/// result: "compare-done"; browse with dir_compare_children; cancel with cancel_job.
+#[tauri::command]
+fn dir_compare_start(
+    app: AppHandle,
+    jobs: State<'_, Arc<Jobs>>,
+    left: String,
+    right: String,
+    options: compare::Options,
+) -> u64 {
+    let (id, flag) = jobs.start();
+    let jobs = jobs.inner().clone();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let ctx = Arc::new(compare::Ctx::default());
+        let finished = Arc::new(AtomicBool::new(false));
+        let reporter = {
+            let (ctx, finished, app) = (ctx.clone(), finished.clone(), app.clone());
+            std::thread::spawn(move || {
+                while !finished.load(Ordering::Relaxed) {
+                    let _ = app.emit(
+                        "compare-progress",
+                        CompareProgress {
+                            id,
+                            p: ctx.progress(),
+                        },
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+            })
+        };
+        let result = compare::run(Path::new(&left), Path::new(&right), &options, &ctx, &flag);
+        finished.store(true, Ordering::Relaxed);
+        let _ = reporter.join();
+        jobs.finish(id);
+        let (root, error, cancelled) = match result {
+            Ok(Some(c)) => {
+                let root = c.root();
+                let store = app.state::<Compares>();
+                let mut map = store.0.lock().unwrap();
+                while map.len() >= 3 {
+                    let oldest = *map.keys().min().unwrap();
+                    map.remove(&oldest);
+                }
+                map.insert(id, c);
+                (Some(root), None, false)
+            }
+            Ok(None) => (None, None, true),
+            Err(e) => (None, Some(e), false),
+        };
+        let _ = app.emit(
+            "compare-done",
+            CompareDone {
+                id,
+                cancelled,
+                root,
+                error,
+                files: ctx.files.load(Ordering::Relaxed),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+            },
+        );
+    });
+    id
+}
+
+#[tauri::command]
+fn dir_compare_children(store: State<'_, Compares>, id: u64, idx: u32) -> Vec<compare::NodeView> {
+    store
+        .0
+        .lock()
+        .unwrap()
+        .get(&id)
+        .map(|c| c.children(idx))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn dir_compare_drop(store: State<'_, Compares>, id: u64) {
+    store.0.lock().unwrap().remove(&id);
+}
+
+/// Side-by-side diff of two files (text: lines + changed characters; binary: first difference).
+#[tauri::command]
+async fn file_diff(
+    left: String,
+    right: String,
+    options: compare::DiffOptions,
+) -> AppResult<compare::FileDiff> {
+    blocking(move || compare::file_diff(Path::new(&left), Path::new(&right), &options)).await
+}
+
+// ------------------------------------------------------------------ Java decompiler (Vineflower)
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DecompileProgress {
+    id: u64,
+    loaded: u64,
+    done: u64,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DecompileDone {
+    id: u64,
+    output: Option<decompile::Output>,
+    error: Option<AppError>,
+    cancelled: bool,
+    classes: u64,
+    elapsed_ms: u64,
+}
+
+/// Bundled decompiler (resources/vineflower.jar).
+fn vineflower_path(app: &AppHandle) -> AppResult<PathBuf> {
+    if let Ok(p) = app
+        .path()
+        .resolve("resources/vineflower.jar", tauri::path::BaseDirectory::Resource)
+        && p.is_file()
+    {
+        return Ok(p);
+    }
+    #[cfg(debug_assertions)]
+    {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/vineflower.jar");
+        if p.is_file() {
+            return Ok(p);
+        }
+    }
+    Err(AppError::new(
+        "내장 디컴파일러 파일이 없습니다. 앱을 다시 설치하세요.",
+        "resources/vineflower.jar",
+    ))
+}
+
+fn decompile_cache(app: &AppHandle) -> AppResult<PathBuf> {
+    app.path()
+        .app_cache_dir()
+        .map(|d| d.join("decompiled"))
+        .map_err(|e| AppError::new("캐시 폴더를 찾을 수 없습니다.", e.to_string()))
+}
+
+/// Java used for decompiling ("" = search automatically).
+#[tauri::command]
+async fn java_info(java_path: String) -> AppResult<decompile::JavaInfo> {
+    blocking(move || decompile::find_java(&java_path)).await
+}
+
+/// Decompile a jar / war / ear / zip / class in the background into the cache.
+/// Progress: "decompile-progress", result: "decompile-done"; cancel with cancel_job.
+#[tauri::command]
+fn decompile_start(
+    app: AppHandle,
+    jobs: State<'_, Arc<Jobs>>,
+    path: String,
+    options: decompile::Options,
+    java_path: String,
+    force: bool,
+) -> u64 {
+    let (id, flag) = jobs.start();
+    let jobs = jobs.inner().clone();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let ctx = Arc::new(decompile::Ctx::default());
+        let finished = Arc::new(AtomicBool::new(false));
+        let reporter = {
+            let (ctx, finished, app) = (ctx.clone(), finished.clone(), app.clone());
+            std::thread::spawn(move || {
+                while !finished.load(Ordering::Relaxed) {
+                    let _ = app.emit(
+                        "decompile-progress",
+                        DecompileProgress {
+                            id,
+                            loaded: ctx.loaded.load(Ordering::Relaxed),
+                            done: ctx.done.load(Ordering::Relaxed),
+                        },
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+            })
+        };
+        let result = (|| {
+            let java = decompile::find_java(&java_path)?;
+            let vf = vineflower_path(&app)?;
+            let cache = decompile_cache(&app)?;
+            decompile::run(
+                Path::new(&java.path),
+                &vf,
+                &cache,
+                Path::new(&path),
+                &options,
+                force,
+                &ctx,
+                &flag,
+            )
+        })();
+        finished.store(true, Ordering::Relaxed);
+        let _ = reporter.join();
+        jobs.finish(id);
+        let (output, error, cancelled) = match result {
+            Ok(Some(o)) => (Some(o), None, false),
+            Ok(None) => (None, None, true),
+            Err(e) => (None, Some(e), false),
+        };
+        let _ = app.emit(
+            "decompile-done",
+            DecompileDone {
+                id,
+                output,
+                error,
+                cancelled,
+                classes: ctx.done.load(Ordering::Relaxed),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+            },
+        );
+    });
+    id
+}
+
+/// Every file below a decompiled folder, relative ('/'), sorted.
+#[tauri::command]
+async fn decompile_files(dir: String) -> AppResult<Vec<String>> {
+    blocking(move || Ok(decompile::files(Path::new(&dir)))).await
+}
+
+/// Delete all decompiled sources; returns the bytes freed.
+#[tauri::command]
+async fn decompile_clear(app: AppHandle) -> AppResult<u64> {
+    let dir = decompile_cache(&app)?;
+    blocking(move || {
+        let size: u64 = walkdir::WalkDir::new(&dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.metadata().ok())
+            .filter(|m| m.is_file())
+            .map(|m| m.len())
+            .sum();
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).map_err(|e| AppError::io(&e, &dir))?;
+        }
+        Ok(size)
+    })
+    .await
+}
+
 // ------------------------------------------------------------------ Everything-style index
 
 /// In-memory file name index + watcher. Started by the UI (`index_start`) when enabled.
@@ -797,6 +1077,7 @@ pub fn run() {
         .manage(Arc::new(Jobs::default()))
         .manage(pty::Ptys::default())
         .manage(Scans::default())
+        .manage(Compares::default())
         .manage(IndexSvc::default())
         .manage(bookmarks::Cache::default())
         .invoke_handler(tauri::generate_handler![
@@ -830,6 +1111,15 @@ pub fn run() {
             size_scan_children,
             size_scan_top,
             size_scan_drop,
+            path_kind,
+            dir_compare_start,
+            dir_compare_children,
+            dir_compare_drop,
+            file_diff,
+            java_info,
+            decompile_start,
+            decompile_files,
+            decompile_clear,
             index_start,
             index_rebuild,
             index_search,

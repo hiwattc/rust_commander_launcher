@@ -1,9 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import "./fonts";
 import "./styles/app.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errMsg, events, type Entry, type IndexStatus } from "./api";
 import { closeMenu, isModalOpen, menu, modal, toast, type MenuItem } from "./dialogs";
-import { h, isMac } from "./format";
+import { fmtSize, h, isMac } from "./format";
 import { FONTS, fontFamily, isInstalled, primaryName } from "./fonts";
 import { ICONS } from "./icons";
 import { Ops } from "./ops";
@@ -12,6 +13,8 @@ import { QuickView } from "./quickview";
 import { TermPanel } from "./termpanel";
 import { Editor } from "./editor";
 import { SizeView } from "./sizeview";
+import { CompareView } from "./compare";
+import { DecompView, isDecompilable } from "./decompile";
 import { openSystemTools } from "./systools";
 import { openBookmarks } from "./bookmarks";
 import { finderStatus, openFinder } from "./finder";
@@ -41,6 +44,28 @@ const sv = new SizeView({
           if (t === p.tab) p.render();
         }
   },
+});
+const cv = new CompareView({
+  onClose: () => closeCompare(),
+  onMax: () => layoutPanes(),
+  reveal: (path, isDir) => {
+    const p = active();
+    if (isDir) p.navigate(path);
+    else p.navigate(parentOf(path) ?? path, { select: path });
+    p.focus();
+  },
+  copy: (sources, dest) => ops.transfer("copy", sources, dest),
+  edit: (path) => editFile(path),
+});
+const dv = new DecompView({
+  onClose: () => closeDecomp(),
+  onMax: () => layoutPanes(),
+  reveal: (dir, select) => {
+    const p = active();
+    p.navigate(dir, { select: select ?? null });
+    p.focus();
+  },
+  edit: (path) => editFile(path),
 });
 const ed = new Editor({
   onHide: () => hideEditor(),
@@ -74,6 +99,8 @@ async function editFile(path: string) {
   if (qv.on) toggleQuickView(false);
   if (tp.on) toggleTerminal(false);
   if (sv.on) toggleSizeView(false);
+  if (cv.on) closeCompare();
+  if (dv.on) closeDecomp();
   const fresh = !ed.on;
   if (fresh) {
     ed.on = true;
@@ -130,14 +157,14 @@ function setLayout(l: 1 | 2) {
 
 function layoutPanes() {
   const wrap = document.querySelector<HTMLElement>(".panes")!;
-  const two = settings.layout === 2 || qv.on || tp.on || sv.on || ed.on;
+  const two = settings.layout === 2 || qv.on || tp.on || sv.on || ed.on || cv.on || dv.on;
   // Wide terminal: the pane holding it gets the whole area, the file pane collapses to 0.
-  const big = tp.on && tp.max ? tp.el : ed.on && ed.max ? ed.el : null;
+  const big = tp.on && tp.max ? tp.el : ed.on && ed.max ? ed.el : cv.on && cv.max ? cv.el : dv.on && dv.max ? dv.el : null;
   const termIdx = big ? panes.findIndex((p) => p.el.contains(big)) : -1;
   wrap.style.gridTemplateColumns =
     termIdx === 1 ? "0px 0px 1fr" : termIdx === 0 ? "1fr 0px 0px" : two ? `${settings.splitRatio}fr 5px ${1 - settings.splitRatio}fr` : "1fr";
   document.body.classList.toggle("term-max", termIdx >= 0);
-  document.body.classList.toggle("qv-on", qv.on || tp.on || sv.on || ed.on);
+  document.body.classList.toggle("qv-on", qv.on || tp.on || sv.on || ed.on || cv.on || dv.on);
   const sb = document.querySelector<HTMLElement>(".main")!;
   // Hidden sidebar + splitter are display:none, so the panes are the only grid item.
   sb.style.gridTemplateColumns = settings.sidebarVisible ? `${settings.sidebarWidth}px 5px 1fr` : "1fr";
@@ -147,7 +174,7 @@ function layoutPanes() {
 // ------------------------------------------------------------------ host glue
 function activate(p: Pane) {
   if (panes[activeIdx] === p) return;
-  if ((qv.on && p.el.contains(qv.el)) || (tp.on && p.el.contains(tp.el)) || (sv.on && p.el.contains(sv.el)) || (ed.on && p.el.contains(ed.el))) return;
+  if ((qv.on && p.el.contains(qv.el)) || (tp.on && p.el.contains(tp.el)) || (sv.on && p.el.contains(sv.el)) || (ed.on && p.el.contains(ed.el)) || (cv.on && p.el.contains(cv.el)) || (dv.on && p.el.contains(dv.el))) return;
   activeIdx = p.index;
   panes.forEach((x) => x.render());
   pathChanged(p);
@@ -288,6 +315,8 @@ function toggleQuickView(on = !qv.on) {
   if (on && afterEditor(() => toggleQuickView(true))) return;
   if (on && tp.on) toggleTerminal(false);
   if (on && sv.on) toggleSizeView(false);
+  if (on && cv.on) closeCompare();
+  if (on && dv.on) closeDecomp();
   qv.on = on;
   if (on) {
     if (settings.layout === 1) activeIdx = 0;
@@ -330,6 +359,8 @@ function toggleTerminal(on?: boolean, then?: () => void) {
   }
   if (qv.on) toggleQuickView(false);
   if (sv.on) toggleSizeView(false);
+  if (cv.on) closeCompare();
+  if (dv.on) closeDecomp();
   const dir = terminalDir();
   if (!tp.on) {
     tp.on = true;
@@ -347,6 +378,8 @@ function analyze(path: string) {
   if (afterEditor(() => analyze(path))) return;
   if (qv.on) toggleQuickView(false);
   if (tp.on) toggleTerminal(false);
+  if (cv.on) closeCompare();
+  if (dv.on) closeDecomp();
   if (!sv.on) {
     sv.on = true;
     if (settings.layout === 1) activeIdx = 0;
@@ -368,6 +401,72 @@ function toggleSizeView(on: boolean) {
   active().focus();
 }
 
+/** WinMerge-style comparison in place of the other pane. Targets given → compare them;
+ * none → just open (the last comparison stays), ready for items dropped on ① ②. */
+function openCompare(a?: string, b?: string) {
+  if (afterEditor(() => openCompare(a, b))) return;
+  if (qv.on) toggleQuickView(false);
+  if (tp.on) toggleTerminal(false);
+  if (sv.on) toggleSizeView(false);
+  if (dv.on) closeDecomp();
+  const fresh = !cv.on;
+  if (fresh) {
+    cv.on = true;
+    if (settings.layout === 1) activeIdx = 0;
+    panes[activeIdx ? 0 : 1].el.append(cv.el);
+    layoutPanes();
+    panes.forEach((p) => p.render());
+    renderToolbar();
+  }
+  if (a !== undefined || b !== undefined) cv.setTargets(a, b);
+  // No targets given (toolbar button): just open, ready for folders / files dropped on ① ②.
+  else cv.render();
+  cv.focus();
+}
+
+/** JD-GUI style Java decompiler in place of the other pane; `path` → decompile it right away. */
+function openDecomp(path?: string) {
+  if (afterEditor(() => openDecomp(path))) return;
+  if (qv.on) toggleQuickView(false);
+  if (tp.on) toggleTerminal(false);
+  if (sv.on) toggleSizeView(false);
+  if (cv.on) closeCompare();
+  if (!dv.on) {
+    dv.on = true;
+    if (settings.layout === 1) activeIdx = 0;
+    panes[activeIdx ? 0 : 1].el.append(dv.el);
+    layoutPanes();
+    panes.forEach((p) => p.render());
+    renderToolbar();
+  }
+  if (path) dv.open(path);
+  else dv.render();
+  dv.focus();
+}
+
+function closeDecomp() {
+  if (!dv.on) return;
+  dv.on = false;
+  dv.hide();
+  dv.el.remove();
+  layoutPanes();
+  panes.forEach((p) => p.render());
+  renderToolbar();
+  active().focus();
+}
+
+/** Hide the comparison (its result is kept: the 비교 button brings it back). */
+function closeCompare() {
+  if (!cv.on) return;
+  cv.on = false;
+  cv.max = false;
+  cv.el.remove();
+  layoutPanes();
+  panes.forEach((p) => p.render());
+  renderToolbar();
+  active().focus();
+}
+
 // ------------------------------------------------------------------ context menu for entries
 function entryMenu(p: Pane, x: number, y: number, onEntry: boolean) {
   const sel = p.selection();
@@ -383,6 +482,12 @@ function entryMenu(p: Pane, x: number, y: number, onEntry: boolean) {
     }
     if (p.tab.kind === "search") items.push({ label: "들어있는 폴더로 이동", action: () => p.navigate(parentOf(e.path)!, { select: e.path }) });
     items.push({ label: isMac() ? "Finder에서 보기" : "탐색기에서 보기", action: () => ops.reveal(e) });
+    if (!e.isDir && isDecompilable(e.name)) items.push({ label: "Java 디컴파일", icon: ICONS.java, action: () => openDecomp(e.path) });
+    if (sel.length === 2) items.push({ label: "선택한 두 항목 비교", shortcut: MOD + "Shift+D", icon: ICONS.compare, action: () => openCompare(sel[0].path, sel[1].path) });
+    else {
+      items.push({ label: "비교 대상 ①로 지정", icon: ICONS.compare, action: () => openCompare(e.path) });
+      items.push({ label: "비교 대상 ②로 지정", icon: ICONS.compare, action: () => openCompare(undefined, e.path) });
+    }
     if (!e.isDir) {
       items.push({ label: "vi로 편집", shortcut: "F4", icon: ICONS.rename, action: () => editFile(e.path) });
       items.push({ label: "터미널에서 vim으로 열기", action: () => toggleTerminal(true, () => tp.runOn("vim", e.path)) });
@@ -413,6 +518,8 @@ function entryMenu(p: Pane, x: number, y: number, onEntry: boolean) {
     items.push({ label: "새로 고침", shortcut: MOD + "R", action: () => p.refresh() });
     if (!e || e.isParent) {
       items.push({ label: "이 폴더 용량 분석", icon: ICONS.pie, action: () => analyze(p.path) });
+      if (settings.layout === 2 && panes[0].tab.kind === "dir" && panes[1].tab.kind === "dir")
+        items.push({ label: "양쪽 패널 폴더 비교", shortcut: MOD + "Shift+D", icon: ICONS.compare, action: () => openCompare(panes[0].path, panes[1].path) });
       items.push({ label: "여기서 내장 터미널", shortcut: "Ctrl+T", icon: ICONS.terminal, action: () => toggleTerminal(true) });
       items.push({ label: "여기서 외부 터미널 열기", shortcut: TERM_KEY, action: () => ops.terminalAt() });
     }
@@ -452,6 +559,8 @@ function renderToolbar() {
       { class: "tb-group" },
       tbtn(ICONS.search, `파일 찾기 — 전체 디스크 즉시 검색 (${MOD}Shift+P)`, openFileFinder, { label: "파일 찾기" }),
       tbtn(ICONS.starFill, `Chrome 북마크 검색 (${MOD}Shift+O)`, () => openBookmarks(), { label: "북마크" }),
+      tbtn(ICONS.compare, `폴더·파일 비교 — WinMerge 방식 (${MOD}Shift+D)\n파일·폴더를 ① ② 칸에 끌어다 놓아 비교`, () => (cv.on ? closeCompare() : openCompare()), { label: "비교", on: cv.on }),
+      tbtn(ICONS.java, "Java 디컴파일 — jar · war · class를 끌어다 놓으면 전부 디컴파일", () => (dv.on ? closeDecomp() : openDecomp()), { label: "디컴파일", on: dv.on }),
     ),
     // File actions (new folder, copy, rename, delete, quick view, terminal…) live in the panes:
     // F-keys, shortcuts and the right-click menu — see F1.
@@ -683,6 +792,27 @@ function openSettings() {
     saveSoon();
   });
   row("내장 터미널 셸", shellIn, "Ctrl+T 터미널에서 실행할 셸 (이름 또는 전체 경로). 비우면 자동 — 다음에 여는 터미널부터 적용");
+  const javaIn = h("input", { class: "input", type: "text", spellcheck: "false", placeholder: "자동 (JAVA_HOME · PATH · 설치 폴더에서 Java 17+)" });
+  javaIn.value = settings.javaPath;
+  javaIn.addEventListener("input", () => {
+    settings.javaPath = javaIn.value;
+    saveSoon();
+  });
+  const javaState = h("span", { class: "dim" }, "");
+  const javaCheck = h("button", { class: "btn" }, "확인");
+  javaCheck.addEventListener("click", () => {
+    javaState.textContent = "찾는 중…";
+    invoke<{ path: string; version: number }>("java_info", { javaPath: settings.javaPath })
+      .then((j) => (javaState.textContent = `Java ${j.version} · ${j.path}`))
+      .catch((e) => (javaState.textContent = errMsg(e)));
+  });
+  const clearCache = h("button", { class: "btn" }, "디컴파일 캐시 지우기");
+  clearCache.addEventListener("click", () => {
+    invoke<number>("decompile_clear")
+      .then((n) => toast(`디컴파일 캐시 ${fmtSize(n)}를 지웠습니다`))
+      .catch((e) => toast(errMsg(e), "error"));
+  });
+  row("Java 경로 (디컴파일)", h("div", { class: "stack" }, javaIn, h("div", { class: "row-gap" }, javaCheck, clearCache), javaState), "java 실행 파일 또는 JDK 폴더. 비우면 자동으로 찾습니다 (Java 17 이상 필요)");
   row("외부 터미널", term, isMac() ? "open -a 로 여는 앱 이름. 비우면 Terminal.app" : "실행 파일 이름 또는 전체 경로. 비우면 Windows Terminal, 없으면 cmd");
 
   row(
@@ -779,6 +909,11 @@ function showHelp() {
         [`${MOD}D`, "즐겨찾기에 추가"],
         [`${MOD}Shift+P`, "파일 찾기 (Spotlight 방식, 색인에서 즉시) — ⏎ 열기 · ⌘/Ctrl+⏎ 패널에서 보기"],
         [`${MOD}Shift+O`, "Chrome 북마크 검색 (초성 ㄱㅎ 가능) — ⏎ 열기 · ⇧⏎ Chrome · ⌘/Ctrl+⏎ 복사"],
+        [`${MOD}Shift+D`, "폴더·파일 비교 (WinMerge 방식) — 파일·폴더를 ① ② 칸에 끌어다 놓기 · 두 항목 선택 후 누르면 바로 비교"],
+        ["비교 › ↑↓ ←→ / ⏎", "폴더 트리 이동 · 펼치기 / 파일 내용 비교 (Esc: 폴더 비교로)"],
+        ["비교 › Alt+↓ / Alt+↑ (F7 / ⇧F7)", "다음 / 이전 차이"],
+        ["툴바 [디컴파일] · jar 오른쪽 클릭", "Java 디컴파일 (jd-gui 방식) — jar · war · ear · class를 끌어다 놓으면 전부 디컴파일, 글자 입력: 클래스 찾기"],
+        ["비교 › jar 두 개", "디컴파일해서 소스끼리 비교 (주석 없음, MANIFEST 등 빌드 정보 제외)"],
         [isMac() ? "⌘⇧. / ⌃H" : "Ctrl+H", "숨김 파일 표시"],
       ],
     ],
@@ -835,6 +970,8 @@ function onKey(e: KeyboardEvent) {
   const ctrlShiftEnter = e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.key === "Enter";
   // Built-in editor has focus: every key belongs to it (vi modes, :commands, Esc).
   if (ed.hasFocus()) return;
+  // Compare view has focus: its own keys (↑↓, Enter, Alt+↓, F7…) never reach the file panes.
+  if ((cv.hasFocus() || dv.hasFocus()) && !(e.metaKey || e.ctrlKey) && e.key !== "F1") return;
   if (tp.hasFocus()) {
     if (ctrlT) return run(() => toggleTerminal());
     if (ctrlShiftEnter) return run(() => tp.toggleMax());
@@ -853,6 +990,12 @@ function onKey(e: KeyboardEvent) {
     if (k === ",") return run(openSettings);
     if (k === "o" && e.shiftKey) return run(() => openBookmarks());
     if (k === "p" && e.shiftKey) return run(openFileFinder);
+    if (k === "d" && e.shiftKey) return run(() => {
+      if (cv.on && cv.hasFocus()) return closeCompare();
+      const sel = active().selection();
+      if (sel.length === 2) openCompare(sel[0].path, sel[1].path);
+      else openCompare();
+    });
   }
   if (inField(e.target)) return;
 
@@ -956,6 +1099,8 @@ function onKey(e: KeyboardEvent) {
           if (ed.on) ed.focus();
           else if (tp.on) tp.focus();
           else if (sv.on) sv.el.querySelector<HTMLElement>(".sv-body")?.focus();
+          else if (cv.on) cv.focus();
+          else if (dv.on) dv.focus();
           else if (qv.on) qv.el.querySelector<HTMLElement>(".qv-body")?.focus();
           else if (settings.layout === 2) {
             activate(panes[activeIdx ? 0 : 1]);
