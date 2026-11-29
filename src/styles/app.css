@@ -701,3 +701,18 @@ html.emu-dragging.emu-drop-no, html.emu-dragging.emu-drop-no * { cursor: no-drop
 .dc-image img { max-width: 100%; }
 .dc-find { width: 16em; }
 .row-gap { display: flex; gap: 0.4em; flex-wrap: wrap; }
+
+/* ------------------------------------------------------------------ frameless window (Windows) */
+/* The toolbar doubles as the title bar: window buttons sit flush against the top-right corner. */
+.frameless .toolbar { padding-right: 0; padding-top: 0; padding-bottom: 0; min-height: 2.8em; }
+.wc-group { display: flex; align-self: stretch; margin-left: 0.4em; }
+.wc-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 3.4em; padding: 0;
+  background: transparent; border: none; border-radius: 0;
+  color: var(--text-muted);
+}
+.wc-btn .ic { width: 1.05em; height: 1.05em; stroke-width: 1.4; }
+.wc-btn:hover { background: var(--control-hover); color: var(--text); }
+/* White-ish cross on red in both schemes: the page background in light themes, the text colour in dark ones. */
+.wc-btn.wc-close:hover { background: var(--danger); color: light-dark(var(--bg), var(--text)); }

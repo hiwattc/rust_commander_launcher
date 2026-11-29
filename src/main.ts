@@ -4,7 +4,7 @@ import "./styles/app.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errMsg, events, type Entry, type IndexStatus } from "./api";
 import { closeMenu, isModalOpen, menu, modal, toast, type MenuItem } from "./dialogs";
-import { fmtSize, h, isMac } from "./format";
+import { fmtSize, h, isMac, isWin } from "./format";
 import { FONTS, fontFamily, isInstalled, primaryName } from "./fonts";
 import { ICONS } from "./icons";
 import { Ops } from "./ops";
@@ -532,7 +532,27 @@ function entryMenu(p: Pane, x: number, y: number, onEntry: boolean) {
 }
 
 // ------------------------------------------------------------------ toolbar & status bar
-const toolbar = h("header", { class: "toolbar" });
+// Windows has no native title bar (tauri.windows.conf.json): the toolbar is the drag area and carries
+// the window buttons. Buttons inside it still click; double-clicking empty space maximizes.
+const FRAMELESS = isWin();
+const toolbar = h("header", { class: "toolbar", ...(FRAMELESS ? { "data-tauri-drag-region": "deep" } : {}) });
+let maximized = false;
+
+function windowControls() {
+  const win = getCurrentWindow();
+  const btn = (icon: string, title: string, action: () => void, cls = "") => {
+    const b = h("button", { class: `wc-btn ${cls}`, title, html: icon });
+    b.addEventListener("click", action);
+    return b;
+  };
+  return h(
+    "div",
+    { class: "wc-group" },
+    btn(ICONS.winMin, "최소화", () => win.minimize().catch(() => {})),
+    btn(maximized ? ICONS.winRestore : ICONS.winMax, maximized ? "이전 크기로" : "최대화", () => win.toggleMaximize().catch(() => {})),
+    btn(ICONS.winClose, "닫기", () => win.close().catch(() => {}), "wc-close"),
+  );
+}
 const statusbar = h("footer", { class: "statusbar" });
 
 function tbtn(icon: string, title: string, action: () => void, opts: { on?: boolean; label?: string; disabled?: boolean } = {}) {
@@ -581,6 +601,7 @@ function renderToolbar() {
       tbtn(ICONS.tools, "시스템 도구 (F9)", openSystemTools),
       tbtn(ICONS.keyboard, "단축키 (F1)", showHelp),
     ),
+    FRAMELESS ? windowControls() : "",
   );
 }
 
@@ -1260,6 +1281,19 @@ async function start() {
     lastFocus = Date.now();
   });
   addEventListener("beforeunload", saveNow);
+  if (FRAMELESS) {
+    document.documentElement.classList.add("frameless");
+    const win = getCurrentWindow();
+    const sync = async () => {
+      const m = await win.isMaximized().catch(() => maximized);
+      if (m !== maximized) {
+        maximized = m;
+        renderToolbar();
+      }
+    };
+    win.onResized(sync).catch(() => {});
+    sync();
+  }
   getCurrentWindow()
     .onCloseRequested(async (event) => {
       saveNow();

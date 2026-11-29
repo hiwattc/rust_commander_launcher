@@ -49,6 +49,11 @@ export const ICONS = {
   tools: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
   minus: svg('<path d="M5 12h14"/>'),
   maximize: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
+  // Window buttons for the frameless Windows title area (thin, Windows-style).
+  winMin: svg('<path d="M6 12h12"/>'),
+  winMax: svg('<rect x="6" y="6" width="12" height="12" rx="1"/>'),
+  winRestore: svg('<rect x="5" y="8" width="11" height="11" rx="1"/><path d="M8 8V6a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2"/>'),
+  winClose: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
   restore: svg('<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>'),
   pie: svg('<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>'),
   lineNo: svg('<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1V9M3.5 15h3l-3 4h3"/>'),

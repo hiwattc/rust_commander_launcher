@@ -94,3 +94,4 @@ export function highlight(el: HTMLElement, name: string, ts: string[]) {
 }
 
 export const isMac = () => navigator.userAgent.includes("Mac");
+export const isWin = () => navigator.userAgent.includes("Windows");
